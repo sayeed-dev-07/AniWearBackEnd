@@ -1,0 +1,46 @@
+import './config/passport.js';
+import express from 'express';
+import cors from 'cors'
+import { authRouter } from './routes/auth.routes.js';
+import cookieParser from 'cookie-parser';
+import { verifyAuth } from './middlewares/auth.js';
+import passport from 'passport';
+
+
+const server = express()
+
+server.use(cors({
+    credentials: true,
+}));
+server.use(cookieParser());
+server.use(express.json());
+server.use(passport.initialize());
+
+server.use(express.urlencoded({ extended: true }));
+
+server.get('/', (req, res) => {
+    res.send('HEllo')
+})
+server.use('/auth', authRouter)
+server.get('/getme', verifyAuth, (req, res) => {
+
+    res.json({
+        message: 'Success',
+        user: req.user
+    })
+})
+
+server.get('/{*splash}', (req, res) => {
+    return res.json({ message: 'this routes doesnot exists' })
+})
+
+server.use((err, req, res, next) => {
+    console.error(err.stack);
+    res.status(500).json({ message: 'Internal Server Error' });
+});
+
+const PORT = process.env.PORT || 3000
+
+server.listen(PORT, () => {
+    console.log(`Server Running on Port ${PORT}`);
+})
