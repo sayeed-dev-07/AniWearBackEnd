@@ -17,13 +17,12 @@ model User {
   email           String           @unique
   username        String?          @unique
   passwordHash    String?
-  googleId        String?          @unique // Used to look up Google OAuth users
-  displayName     String? // Useful for Google one-click login names
-  avatarUrl       String? // To save their Google profile picture
+  googleId        String?          @unique
+  displayName     String?
+  avatarUrl       String?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   refreshSessions RefreshSession[]
-
   @@map("user")
 }
 
@@ -42,4 +41,71 @@ model RefreshSession {
   @@index([userId])
   @@index([expiresAt])
   @@map("refresh_session")
+}
+
+model Product {
+  id          String          @id @default(uuid())
+  name        String
+  description String?
+  category    ProductCategory
+
+  brand        String?
+  images       String[]
+  isFeatured   Boolean          @default(false)
+  isHotSale    Boolean          @default(false)
+  isNewArrival Boolean          @default(false)
+  variants     ProductVariant[]
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([isActive])
+  @@map("product")
+}
+
+model ProductVariant {
+  id String @id @default(uuid())
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  sizeType SizeType
+  size     String
+  color    String?
+
+  price         Decimal       @db.Decimal(10, 2)
+  discountType  DiscountType?
+  discountValue Decimal?      @db.Decimal(10, 2)
+
+  stock Int     @default(0)
+  sku   String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, sizeType, size, color])
+  @@index([productId])
+  @@map("product_variant")
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum ProductCategory {
+  DRESS
+  SHIRT
+  TSHIRT
+  JACKET
+  PANTS
+  SHOES
+}
+
+enum SizeType {
+  CLOTHING
+  PANTS
+  SHOES
 }

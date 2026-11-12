@@ -5,6 +5,7 @@ import { authRouter } from './routes/auth.routes.js';
 import cookieParser from 'cookie-parser';
 import { verifyAuth } from './middlewares/auth.js';
 import passport from 'passport';
+import { ProductRoutes } from './routes/products.routes.js';
 
 
 const server = express()
@@ -22,6 +23,7 @@ server.get('/', (req, res) => {
     res.send('HEllo')
 })
 server.use('/auth', authRouter)
+server.use('/api', ProductRoutes)
 server.get('/getme', verifyAuth, (req, res) => {
 
     res.json({
