@@ -10,7 +10,7 @@ const verifyAuth = async (req, res, next) => {
             message: 'Authentication token required',
         });
     }
-    
+
     const token = authHeader.split(' ')[1];
     try {
         const { userId } = jwt.verify(token, jwtSecret);
@@ -22,6 +22,7 @@ const verifyAuth = async (req, res, next) => {
                 id: true,
                 email: true,
                 username: true,
+                role: true
             },
         });
 
@@ -41,4 +42,11 @@ const verifyAuth = async (req, res, next) => {
     }
 };
 
-export { verifyAuth }
+const verifyAdmin = async (req, res, next) => {
+    if (!req.user || req.user.role !== 'ADMIN') {
+        return res.status(403).json({ message: 'Access denied. Admin privileges required.' });
+    }
+    next();
+};
+
+export { verifyAuth, verifyAdmin }

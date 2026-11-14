@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 import { verifyAuth } from './middlewares/auth.js';
 import passport from 'passport';
 import { ProductRoutes } from './routes/products.routes.js';
-
+import './config/cron.js'
 
 const server = express()
 
@@ -45,4 +45,5 @@ const PORT = process.env.PORT || 3000
 
 server.listen(PORT, () => {
     console.log(`Server Running on Port ${PORT}`);
+    console.log(`Background cron jobs initialized.`);
 })

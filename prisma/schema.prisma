@@ -15,6 +15,7 @@ datasource db {
 model User {
   id              String           @id @default(uuid())
   email           String           @unique
+  role            UserRole         @default(USER)
   username        String?          @unique
   passwordHash    String?
   googleId        String?          @unique
@@ -23,6 +24,10 @@ model User {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   refreshSessions RefreshSession[]
+  orders          Order[]
+  wishlistItems   WishlistItem[]
+  reviews         review[]
+
   @@map("user")
 }
 
@@ -43,9 +48,64 @@ model RefreshSession {
   @@map("refresh_session")
 }
 
+model WishlistItem {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@map("wishlist_item")
+}
+
+model Order {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  status      OrderStatus @default(PENDING)
+  totalAmount Decimal     @db.Decimal(10, 2)
+
+  shippingAddress String
+
+  items OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("order")
+}
+
+model OrderItem {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productVariantId String
+  productVariant   ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  quantity        Int
+  priceAtPurchase Decimal @db.Decimal(10, 2) // CRITICAL: Save the price AT THE TIME of purchase!
+
+  @@map("order_item")
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
 model Product {
   id          String          @id @default(uuid())
   name        String
+  slug        String          @unique
   description String?
   category    ProductCategory
 
@@ -56,9 +116,12 @@ model Product {
   isNewArrival Boolean          @default(false)
   variants     ProductVariant[]
 
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  wishlistItems WishlistItem[]
+  reviews       review[]
+  basePrice     Decimal        @db.Decimal(10, 2)
 
   @@index([category])
   @@index([isActive])
@@ -82,12 +145,40 @@ model ProductVariant {
   stock Int     @default(0)
   sku   String? @unique
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  orderItems OrderItem[]
 
   @@unique([productId, sizeType, size, color])
   @@index([productId])
   @@map("product_variant")
+}
+
+model announcement {
+  id        String   @id @default(uuid())
+  title     String
+  content   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("announcement")
+}
+
+model review {
+  id        String  @id @default(uuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@unique([productId, userId])
+  @@map("review")
 }
 
 enum DiscountType {
@@ -108,4 +199,9 @@ enum SizeType {
   CLOTHING
   PANTS
   SHOES
+}
+
+enum UserRole {
+  USER
+  ADMIN
 }
