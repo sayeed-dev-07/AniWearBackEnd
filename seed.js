@@ -66,27 +66,45 @@ const seedData = [
             "Cyber-Punk Bowling Shirt", "Neon City Guayabera", "Syndicate Dress Shirt",
             "Holographic Resort Shirt", "Ronin Linen Shirt", "Astral Camp Collar", "Tech-Core Overshirt"
         ]
+    },
+    {
+        category: 'JERSEY',
+        sizeType: 'CLOTHING',
+        sizes: ['M', 'L', 'XL'],
+        colors: ['Red/White', 'Blue/Black', 'Neon Green'],
+        items: [
+            "Tokyo Neon Strikers Jersey", "Neo-Kyoto Dragons Kit", "Cyber-City FC Home",
+            "Mecha-United Away Jersey", "Astral Athletics Kit", "Quantum FC Jersey",
+            "Titan eSports Jersey", "Void Runners Track Kit", "Syndicate Hockey Jersey", "Shinobi Baseball Jersey"
+        ]
     }
 ];
 
 async function main() {
     console.log('Clearing existing products and variants...');
+    // Delete in correct order to respect foreign key constraints
     await prisma.productVariant.deleteMany();
     await prisma.product.deleteMany();
 
-    console.log('Seeding 60 new products...');
+    console.log('Seeding 70 new products (including Jerseys)...');
 
     for (const group of seedData) {
         for (let i = 0; i < group.items.length; i++) {
             const productName = group.items[i];
-            const basePrice = Math.floor(Math.random() * (150 - 20 + 1) + 20); // Random price between 20 and 150
+            const basePrice = Math.floor(Math.random() * (150 - 20 + 1) + 20);
 
-            // Randomize merchandising flags
+            // Create a guaranteed unique slug for the seed data
+            const rawSlug = productName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            const uniqueSlug = `${rawSlug}-${Math.floor(Math.random() * 10000)}`;
+
             const isFeatured = Math.random() > 0.8;
             const isHotSale = Math.random() > 0.8;
             const isNewArrival = Math.random() > 0.7;
 
-            // Generate 2 variants per product to show off your schema's capabilities
+            // Generate fake ratings between 3.5 and 5.0
+            const randomRating = (Math.random() * (5 - 3.5) + 3.5).toFixed(2);
+            const randomReviewCount = Math.floor(Math.random() * 300);
+
             const variantsToCreate = [
                 {
                     sizeType: group.sizeType,
@@ -94,21 +112,22 @@ async function main() {
                     color: group.colors[0],
                     price: basePrice,
                     stock: Math.floor(Math.random() * 50) + 10,
-                    sku: `${productName.substring(0, 4).toUpperCase()}-${group.category}-${group.sizes[0]}-${i}`
+                    sku: `${uniqueSlug}-${group.sizes[0]}`.toUpperCase()
                 },
                 {
                     sizeType: group.sizeType,
                     size: group.sizes[1],
                     color: group.colors[1],
-                    price: basePrice,
+                    price: basePrice + 10, // Make the larger size slightly more expensive for testing
                     stock: Math.floor(Math.random() * 50) + 10,
-                    sku: `${productName.substring(0, 4).toUpperCase()}-${group.category}-${group.sizes[1]}-${i}`
+                    sku: `${uniqueSlug}-${group.sizes[1]}`.toUpperCase()
                 }
             ];
 
             await prisma.product.create({
                 data: {
                     name: productName,
+                    slug: uniqueSlug, // Injecting the required slug
                     description: `High-quality ${group.category.toLowerCase()} perfect for your daily rotation.`,
                     category: group.category,
                     brand: "AniWear",
@@ -120,6 +139,9 @@ async function main() {
                     isHotSale,
                     isNewArrival,
                     isActive: true,
+                    basePrice: basePrice, // Injecting the required basePrice
+                    averageRating: randomRating, // Injecting realistic test ratings
+                    reviewCount: randomReviewCount,
                     variants: {
                         create: variantsToCreate
                     }

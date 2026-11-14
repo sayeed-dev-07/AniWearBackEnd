@@ -122,6 +122,8 @@ model Product {
   wishlistItems WishlistItem[]
   reviews       review[]
   basePrice     Decimal        @db.Decimal(10, 2)
+  averageRating Decimal        @default(0.00) @db.Decimal(3, 2)
+  reviewCount   Int            @default(0)
 
   @@index([category])
   @@index([isActive])
@@ -142,8 +144,8 @@ model ProductVariant {
   discountType  DiscountType?
   discountValue Decimal?      @db.Decimal(10, 2)
 
-  stock Int     @default(0)
-  sku   String? @unique
+  stock Int    @default(0)
+  sku   String @unique
 
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
@@ -193,6 +195,7 @@ enum ProductCategory {
   JACKET
   PANTS
   SHOES
+  JERSEY
 }
 
 enum SizeType {

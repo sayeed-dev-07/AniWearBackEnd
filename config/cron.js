@@ -1,5 +1,6 @@
 import cron from 'node-cron';
-import prisma from '../lib/prisma.js';
+import { prisma } from '../lib/prisma.js';
+
 
 // This schedules the task to run automatically every night at Midnight
 cron.schedule('0 0 * * *', async () => {
