@@ -1,8 +1,8 @@
-import { ZodError } from 'zod'
+import { ZodError } from 'zod';
 
-
-export const registerValidation = (schema) => async (req, res, next) => {
+export const validateRequest = (schema) => async (req, res, next) => {
     try {
+        // Validates the incoming request against the wrapped schema
         await schema.parseAsync({
             body: req.body,
             query: req.query,
@@ -10,7 +10,6 @@ export const registerValidation = (schema) => async (req, res, next) => {
         });
 
         return next();
-
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({

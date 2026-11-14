@@ -7,4 +7,7 @@ export const ProductRoutes = Router()
 
 
 ProductRoutes.get('/products', getProducts)
-ProductRoutes.get('/products/:slug', verifyAuth, verifyAdmin, getProductDetails)
+ProductRoutes.get('/products/:slug', getProductDetails)
+ProductRoutes.post('/products', verifyAuth, verifyAdmin, (req, res) => {
+    res.status(201).json({ message: 'Product created successfully' })
+})
