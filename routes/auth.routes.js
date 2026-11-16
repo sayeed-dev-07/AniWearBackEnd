@@ -1,8 +1,9 @@
 import { Router } from 'express'
 import { googleCallback, login, logout, refresh, register } from '../controllers/auth.controller.js'
-import { registerSchema } from '../validators/user.schema.js'
+
 import passport from 'passport'
 import { validateRequest } from '../middlewares/validations.js'
+import { registerSchema } from '../validators/schema.js'
 
 export const authRouter = Router()
 
