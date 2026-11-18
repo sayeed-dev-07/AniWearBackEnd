@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma.js";
 
 const getProducts = async (req, res) => {
     try {
-        
+
         const {
             page,
             limit,
@@ -21,19 +21,19 @@ const getProducts = async (req, res) => {
             sortOrder
         } = req.query;
 
-        
+
         const pageNumber = parseInt(page) || 1;
         const limitNumber = parseInt(limit) || 12;
 
-        
+
         const skip = (pageNumber - 1) * limitNumber;
 
-        
+
         const whereClause = { isActive: true };
 
         // --- TEXT SEARCH ---
         if (search) {
-           
+
             whereClause.OR = [
                 { name: { contains: search, mode: 'insensitive' } },
                 { description: { contains: search, mode: 'insensitive' } }
@@ -42,10 +42,10 @@ const getProducts = async (req, res) => {
 
         // --- ARRAY FILTERS (Categories) ---
         if (category) {
-            
+
             const categoriesArray = Array.isArray(category) ? category : [category];
 
-            
+
             whereClause.category = { in: categoriesArray.map(c => c.toUpperCase()) };
         }
 
@@ -53,7 +53,7 @@ const getProducts = async (req, res) => {
         if (size) {
             const sizesArray = Array.isArray(size) ? size : [size];
 
-            
+
             whereClause.variants = {
                 some: {
                     size: { in: sizesArray.map(s => s.toUpperCase()) }
@@ -67,14 +67,14 @@ const getProducts = async (req, res) => {
         }
 
         // --- BOOLEAN FILTERS ---
-        
+
         if (isHotSale === 'true') whereClause.isHotSale = true;
         if (isFeatured === 'true') whereClause.isFeatured = true;
         if (isNewArrival === 'true') whereClause.isNewArrival = true;
 
         // --- NUMBER/RANGE FILTERS (Price & Rating) ---
         if (minPrice || maxPrice) {
-            whereClause.basePrice = {}; 
+            whereClause.basePrice = {};
             if (minPrice) whereClause.basePrice.gte = parseFloat(minPrice);
             if (maxPrice) whereClause.basePrice.lte = parseFloat(maxPrice);
         }
@@ -83,7 +83,7 @@ const getProducts = async (req, res) => {
             whereClause.averageRating = { gte: parseFloat(minRating) };
         }
 
-       
+
 
         let safeSortBy = 'createdAt'; // Default sorting
 
@@ -94,7 +94,7 @@ const getProducts = async (req, res) => {
         // Default to descending (newest first, highest price first, etc) unless they ask for 'asc'
         const safeSortOrder = sortOrder === 'asc' ? 'asc' : 'desc';
 
-        
+
         const [products, totalProducts] = await Promise.all([
 
             prisma.product.findMany({
@@ -116,10 +116,10 @@ const getProducts = async (req, res) => {
 
         ]);
 
-        
+
         res.status(200).json({
-            data: products,  
-            meta: {         
+            data: products,
+            meta: {
                 total: totalProducts,
                 currentPage: pageNumber,
                 limit: limitNumber,
