@@ -1,9 +1,12 @@
 import { prisma } from "../lib/prisma.js";
 
 
+const VALID_CATEGORIES = new Set([
+    'DRESS', 'SHIRT', 'TSHIRT', 'JACKET', 'PANTS', 'SHOES', 'JERSEY'
+]);
+
 const getProducts = async (req, res) => {
     try {
-
         const {
             page,
             limit,
@@ -21,147 +24,155 @@ const getProducts = async (req, res) => {
             sortOrder
         } = req.query;
 
-
-        const pageNumber = parseInt(page) || 1;
-        const limitNumber = parseInt(limit) || 12;
-
-
+        // 1. Safe pagination (clamped so negative/huge values never crash Prisma)
+        const pageNumber = Math.max(1, parseInt(page, 10) || 1);
+        const limitNumber = Math.min(100, Math.max(1, parseInt(limit, 10) || 12));
         const skip = (pageNumber - 1) * limitNumber;
-
 
         const whereClause = { isActive: true };
 
-        // --- TEXT SEARCH ---
-        if (search) {
-
+        // 2. Text search
+        if (typeof search === 'string' && search.trim()) {
+            const term = search.trim();
             whereClause.OR = [
-                { name: { contains: search, mode: 'insensitive' } },
-                { description: { contains: search, mode: 'insensitive' } }
+                { name: { contains: term, mode: 'insensitive' } },
+                { description: { contains: term, mode: 'insensitive' } }
             ];
         }
 
-        // --- ARRAY FILTERS (Categories) ---
+        // 3. Category filter (only keep valid Prisma enum values)
         if (category) {
+            const rawCategories = Array.isArray(category) ? category : [category];
+            const validCategories = rawCategories
+                .filter((c) => typeof c === 'string')
+                .map((c) => c.trim().toUpperCase())
+                .filter((c) => VALID_CATEGORIES.has(c));
 
-            const categoriesArray = Array.isArray(category) ? category : [category];
-
-
-            whereClause.category = { in: categoriesArray.map(c => c.toUpperCase()) };
+            if (validCategories.length > 0) {
+                whereClause.category = { in: validCategories };
+            }
         }
 
-        // --- NESTED RELATION FILTERS (Sizes) ---
+        // 4. Size filter
         if (size) {
-            const sizesArray = Array.isArray(size) ? size : [size];
+            const rawSizes = Array.isArray(size) ? size : [size];
+            const validSizes = rawSizes
+                .filter((s) => typeof s === 'string' && s.trim())
+                .map((s) => s.trim().toUpperCase());
 
-
-            whereClause.variants = {
-                some: {
-                    size: { in: sizesArray.map(s => s.toUpperCase()) }
-                }
-            };
+            if (validSizes.length > 0) {
+                whereClause.variants = {
+                    some: { size: { in: validSizes } }
+                };
+            }
         }
 
-        // --- EXACT MATCH FILTERS ---
-        if (brand) {
-            whereClause.brand = { equals: brand, mode: 'insensitive' };
+        // 5. Exact match & boolean filters
+        if (typeof brand === 'string' && brand.trim()) {
+            whereClause.brand = { equals: brand.trim(), mode: 'insensitive' };
         }
-
-        // --- BOOLEAN FILTERS ---
 
         if (isHotSale === 'true') whereClause.isHotSale = true;
         if (isFeatured === 'true') whereClause.isFeatured = true;
         if (isNewArrival === 'true') whereClause.isNewArrival = true;
 
-        // --- NUMBER/RANGE FILTERS (Price & Rating) ---
-        if (minPrice || maxPrice) {
+        // 6. Number/range filters (guard against NaN and negatives)
+        const parsedMinPrice = parseFloat(minPrice);
+        const parsedMaxPrice = parseFloat(maxPrice);
+        const hasMinPrice = !Number.isNaN(parsedMinPrice) && parsedMinPrice >= 0;
+        const hasMaxPrice = !Number.isNaN(parsedMaxPrice) && parsedMaxPrice >= 0;
+
+        if (hasMinPrice || hasMaxPrice) {
             whereClause.basePrice = {};
-            if (minPrice) whereClause.basePrice.gte = parseFloat(minPrice);
-            if (maxPrice) whereClause.basePrice.lte = parseFloat(maxPrice);
+            if (hasMinPrice) whereClause.basePrice.gte = parsedMinPrice;
+            if (hasMaxPrice) whereClause.basePrice.lte = parsedMaxPrice;
         }
 
-        if (minRating) {
-            whereClause.averageRating = { gte: parseFloat(minRating) };
+        const parsedMinRating = parseFloat(minRating);
+        if (!Number.isNaN(parsedMinRating) && parsedMinRating >= 0 && parsedMinRating <= 5) {
+            whereClause.averageRating = { gte: parsedMinRating };
         }
 
-
-
-        let safeSortBy = 'createdAt'; // Default sorting
-
+        // 7. Whitelisted sorting
+        let safeSortBy = 'createdAt';
         if (sortBy === 'price') safeSortBy = 'basePrice';
         else if (sortBy === 'rating') safeSortBy = 'averageRating';
         else if (sortBy === 'name') safeSortBy = 'name';
 
-        // Default to descending (newest first, highest price first, etc) unless they ask for 'asc'
         const safeSortOrder = sortOrder === 'asc' ? 'asc' : 'desc';
 
-
         const [products, totalProducts] = await Promise.all([
-
             prisma.product.findMany({
                 where: whereClause,
-                skip: skip,
+                skip,
                 take: limitNumber,
                 orderBy: [
-                    // Sort by whatever the user chose...
                     { [safeSortBy]: safeSortOrder },
-                    // ...and use ID as a tie-breaker so products don't jump around on different pages
                     { id: 'desc' }
                 ]
-                // Notice we do NOT include variants here! This keeps the query blazing fast.
             }),
-
-            prisma.product.count({
-                where: whereClause
-            })
-
+            prisma.product.count({ where: whereClause })
         ]);
 
+        const totalPages = Math.ceil(totalProducts / limitNumber);
 
-        res.status(200).json({
+        return res.status(200).json({
+            success: true,
             data: products,
             meta: {
                 total: totalProducts,
                 currentPage: pageNumber,
                 limit: limitNumber,
-                totalPages: Math.ceil(totalProducts / limitNumber),
+                totalPages,
                 hasPrevPage: pageNumber > 1,
-                hasNextPage: pageNumber < Math.ceil(totalProducts / limitNumber)
+                hasNextPage: pageNumber < totalPages
             }
         });
-
     } catch (error) {
-        console.error("Error in getProducts:", error);
-        res.status(500).json({ error: "Failed to fetch products" });
+        console.error('Error in getProducts:', error);
+        return res.status(500).json({ success: false, message: 'Failed to fetch products' });
     }
 };
 
 const getProductDetails = async (req, res, next) => {
-    const { slug } = req.params;
     try {
-        const productExist = await prisma.product.findUnique({
+        const { slug } = req.params;
+
+        const product = await prisma.product.findFirst({
             where: {
-                slug
+                slug,
+                isActive: true
             },
             include: {
-                variants: true,
-                reviews: true // NB: You are completely right! When reviews grow, it is much better to fetch them in a separate paginated API route.
+                variants: {
+                    orderBy: { price: 'asc' }
+                },
+                reviews: {
+                    take: 10,
+                    orderBy: { createdAt: 'desc' },
+                    include: {
+                        user: {
+                            select: { id: true, username: true }
+                        }
+                    }
+                }
             }
-        })
-        if (!productExist) {
-            return res.status(403).json({
-                status: 'error',
-                message: 'Product does not exist'
-            })
-        }
-        res.status(200).json({
-            status: 'success',
-            data: productExist
-        })
+        });
 
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                message: 'Product not found'
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: product
+        });
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: "Failed to fetch product details" });
+        next(error);
     }
-}
+};
 
 export { getProducts, getProductDetails }

@@ -70,7 +70,7 @@ const login = async (req, res, next) => {
         return res.status(200).json({
             message: "Login successful",
             accessToken,
-            user: { id: user.id, email: user.email },
+            user: { email: user.email, username: user.username },
         });
 
     } catch (error) {
@@ -104,7 +104,6 @@ const register = async (req, res, next) => {
                 passwordHash
             },
             select: {
-                id: true,
                 username: true,
                 email: true
             }

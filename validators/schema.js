@@ -1,205 +1,318 @@
 // src/validators/schema.js
 import { z } from 'zod';
 
-// --- ENUMS & REUSABLE PREPROCESSORS ---
-const ProductCategoryEnum = z.enum(
-    ['DRESS', 'SHIRT', 'TSHIRT', 'JACKET', 'PANTS', 'SHOES', 'JERSEY'],
-    { error: (issue) => issue.input === undefined ? "Category is required" : "Invalid category selected" }
+// --- CONSTANTS & ENUMS ---
+const MAX_DECIMAL_10_2 = 99_999_999.99;
+const PRODUCT_CATEGORIES = ['DRESS', 'SHIRT', 'TSHIRT', 'JACKET', 'PANTS', 'SHOES', 'JERSEY'];
+const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ProductCategoryEnum = z.enum(PRODUCT_CATEGORIES, {
+    error: (issue) => issue.input === undefined ? 'Category is required' : `Category must be one of: ${PRODUCT_CATEGORIES.join(', ')}`
+});
+
+const SizeTypeEnum = z.enum(['CLOTHING', 'PANTS', 'SHOES'], {
+    error: (issue) => issue.input === undefined ? 'Size type is required' : 'Size type must be CLOTHING, PANTS, or SHOES'
+});
+
+const DiscountTypeEnum = z.enum(['PERCENTAGE', 'FIXED'], {
+    error: () => 'Discount type must be PERCENTAGE or FIXED'
+});
+
+// --- REUSABLE HELPERS & PREPROCESSORS ---
+const requiredString = (label) => z.string({
+    error: (issue) => issue.input === undefined ? `${label} is required` : `${label} must be text`
+});
+
+const optionalString = (label) => z.string({
+    error: () => `${label} must be text`
+});
+
+const requiredUuid = (label) => requiredString(label)
+    .regex(uuidRegex, { error: `${label} must be a valid UUID` });
+
+const emptyToUndefined = (value) => (value === '' ? undefined : value);
+
+const formBoolean = (label) => z.preprocess((value) => {
+    if (value === '' || value === undefined || value === null) return undefined;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === 'true') return true;
+        if (normalized === 'false') return false;
+    }
+    return value;
+}, z.boolean({ error: () => `${label} must be true or false` }).optional());
+
+const decimal10_2 = (label, { positive = false, required = false } = {}) => z.preprocess(
+    emptyToUndefined,
+    z.coerce.number({
+        error: (issue) => required && issue.input === undefined
+            ? `${label} is required`
+            : `${label} must be a valid number`
+    })
+        .finite({ error: `${label} must be a finite number` })
+        .refine((value) => value <= MAX_DECIMAL_10_2, { error: `${label} cannot exceed ${MAX_DECIMAL_10_2}` })
+        .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, { error: `${label} can have at most 2 decimal places` })
+        .refine((value) => (positive ? value > 0 : value >= 0), {
+            error: positive ? `${label} must be greater than 0` : `${label} cannot be negative`
+        })
 );
 
-const SizeTypeEnum = z.enum(
-    ['CLOTHING', 'PANTS', 'SHOES'],
-    { error: (issue) => issue.input === undefined ? "Size type is required" : "Invalid size type" }
+const formDataArray = (itemSchema, label, { max } = {}) => z.preprocess((value) => {
+    if (value === undefined || value === '') return undefined;
+    if (Array.isArray(value)) return value;
+    if (typeof value !== 'string') return value;
+    try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed : [value];
+    } catch {
+        return [value];
+    }
+}, max === undefined
+    ? z.array(itemSchema, { error: () => `${label} must be an array` })
+    : z.array(itemSchema, { error: () => `${label} must be an array` })
+        .max(max, { error: `${label} can contain at most ${max} items` })
 );
 
-const DiscountTypeEnum = z.enum(
-    ['PERCENTAGE', 'FIXED'],
-    { error: (issue) => "Invalid discount type" }
-);
-
-// Helper to convert form-data strings ("true"/"false") back to actual booleans for Zod
-const stringToBoolean = z.preprocess((val) => {
-    if (val === 'true') return true;
-    if (val === 'false') return false;
-    return val;
-}, z.boolean({ error: (issue) => "Must be a boolean value" }).optional());
+const cloudinaryImageUrl = z.string({ error: () => 'Image URL must be text' })
+    .url({ error: 'Each image must be a valid URL' })
+    .refine((value) => {
+        try {
+            const url = new URL(value);
+            return url.protocol === 'https:' && url.hostname === 'res.cloudinary.com' && url.pathname.includes('/image/upload/');
+        } catch {
+            return false;
+        }
+    }, { error: 'Image URL must be a valid HTTPS Cloudinary upload URL' });
 
 // --- VARIANTS ---
 const variantSchema = z.object({
+    id: requiredUuid('Variant ID').optional(),
     sizeType: SizeTypeEnum,
+    size: requiredString('Size')
+        .trim()
+        .toUpperCase()
+        .min(1, { error: 'Size cannot be empty' })
+        .max(10, { error: 'Size cannot exceed 10 characters' }),
+    color: optionalString('Color')
+        .trim()
+        .min(1, { error: 'Color cannot be empty' })
+        .max(50, { error: 'Color cannot exceed 50 characters' })
+        .nullish(),
+    price: decimal10_2('Price', { positive: true, required: true }),
+    discountType: DiscountTypeEnum.nullish(),
+    discountValue: decimal10_2('Discount value').nullish(),
+    stock: z.preprocess(
+        emptyToUndefined,
+        z.coerce.number({ error: () => 'Stock must be a number' })
+            .int({ error: 'Stock must be a whole number' })
+            .min(0, { error: 'Stock cannot be negative' })
+            .max(2_147_483_647, { error: 'Stock exceeds maximum allowed value' })
+            .default(0)
+    )
+}).strict().superRefine((data, ctx) => {
+    const validSizes = {
+        CLOTHING: /^(XS|S|M|L|XL|XXL|3XL|FREE)$/,
+        PANTS: /^(24|26|28|30|32|34|36|38|40|42|44|46|48)$/,
+        SHOES: /^(4|4\.5|5|5\.5|6|6\.5|7|7\.5|8|8\.5|9|9\.5|10|10\.5|11|11\.5|12|12\.5|13|13\.5|14|14\.5|15|15\.5|16)$/
+    };
+    const sizeHints = {
+        CLOTHING: 'XS, S, M, L, XL, XXL, 3XL, or FREE',
+        PANTS: 'an even waist size between 24 and 48',
+        SHOES: 'a size between 4 and 16 (half sizes allowed)'
+    };
 
-    // Convert all sizes to uppercase automatically (e.g., "xl" becomes "XL")
-    size: z.string({
-        error: (issue) => issue.input === undefined ? "Size is required" : "Size must be text"
-    }).trim().toUpperCase().min(1, { error: "Size cannot be empty" }),
-
-    color: z.string({
-        error: (issue) => "Color must be text"
-    }).trim().optional(),
-
-    price: z.number({
-        error: (issue) => issue.input === undefined ? "Price is required" : "Price must be a number"
-    }).positive({ error: "Price must be greater than 0" }),
-
-    discountType: DiscountTypeEnum.optional(),
-
-    discountValue: z.number({
-        error: (issue) => "Discount value must be a number"
-    }).nonnegative({ error: "Discount cannot be negative" }).optional(),
-
-    stock: z.number({
-        error: (issue) => "Stock must be a number"
-    })
-        .int({ error: "Stock must be an integer" })
-        .nonnegative({ error: "Stock cannot be negative" })
-        .default(0)
-
-    // Notice `sku` is completely removed here
-
-}).superRefine((data, ctx) => {
-    // 1. CLOTHING: Must be a standard letter size
-    if (data.sizeType === 'CLOTHING') {
-        const validClothingSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'FREE'];
-        if (!validClothingSizes.includes(data.size)) {
-            ctx.addIssue({
-                code: "custom",
-                message: "Clothing size must be a standard value (e.g., XS, S, M, L, XL, XXL, FREE)",
-                path: ['size']
-            });
-        }
+    if (!validSizes[data.sizeType].test(data.size)) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['size'],
+            message: `Invalid ${data.sizeType.toLowerCase()} size. Expected ${sizeHints[data.sizeType]}`
+        });
     }
-
-    // 2. PANTS: Must be an even numeric waist size between 24 and 48
-    if (data.sizeType === 'PANTS') {
-        const pantSize = parseInt(data.size, 10);
-        const isEvenWaistSize = !isNaN(pantSize) && pantSize >= 24 && pantSize <= 48 && pantSize % 2 === 0;
-
-        if (!isEvenWaistSize) {
-            ctx.addIssue({
-                code: "custom",
-                message: "Pant size must be a valid even waist number (e.g., 28, 30, 32)",
-                path: ['size']
-            });
-        }
+    if ((data.discountType == null) !== (data.discountValue == null)) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['discountValue'],
+            message: 'Discount type and discount value must be provided together'
+        });
     }
-
-    // 3. SHOES: Must be a standard numeric shoe size (allows half sizes)
-    if (data.sizeType === 'SHOES') {
-        const shoeSize = parseFloat(data.size);
-        const isValidShoeSize = !isNaN(shoeSize) && shoeSize >= 4 && shoeSize <= 16 && (shoeSize % 0.5 === 0);
-
-        if (!isValidShoeSize) {
-            ctx.addIssue({
-                code: "custom",
-                message: "Shoe size must be a valid numeric size (e.g., 7, 8.5, 10)",
-                path: ['size']
-            });
-        }
+    if (data.discountType === 'PERCENTAGE' && data.discountValue > 100) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['discountValue'],
+            message: 'Percentage discount cannot exceed 100%'
+        });
+    }
+    if (data.discountType === 'FIXED' && data.discountValue >= data.price) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['discountValue'],
+            message: 'Fixed discount must be less than the variant price'
+        });
     }
 });
 
-// --- PRODUCT SCHEMA ---
+const variantsInput = z.preprocess((value) => {
+    if (typeof value !== 'string') return value;
+    try { return JSON.parse(value); } catch { return value; }
+}, z.array(variantSchema, {
+    error: (issue) => issue.input === undefined
+        ? 'Variants are required'
+        : 'Variants must be a valid JSON array'
+}).min(1, { error: 'A product must have at least one variant' }));
+
+// --- PRODUCT SCHEMAS ---
+const productBodyShape = {
+    name: requiredString('Product name')
+        .trim()
+        .min(2, { error: 'Product name must be at least 2 characters' })
+        .max(200, { error: 'Product name cannot exceed 200 characters' }),
+    description: optionalString('Description')
+        .trim()
+        .max(5_000, { error: 'Description cannot exceed 5,000 characters' })
+        .optional(),
+    category: ProductCategoryEnum,
+    brand: optionalString('Brand')
+        .trim()
+        .min(1, { error: 'Brand cannot be empty' })
+        .max(100, { error: 'Brand cannot exceed 100 characters' })
+        .optional(),
+    isFeatured: formBoolean('isFeatured'),
+    isHotSale: formBoolean('isHotSale'),
+    isNewArrival: formBoolean('isNewArrival'),
+    isActive: formBoolean('isActive'),
+    variants: variantsInput
+};
+
 const createProductSchema = z.object({
-    body: z.object({
-        name: z.string({
-            error: (issue) => issue.input === undefined ? "Product name is required" : "Product name must be text"
-        })
-            .trim()
-            .min(2, { error: "Product name must be at least 2 characters" }),
-
-        description: z.string({
-            error: (issue) => "Description must be text"
-        }).trim().optional(),
-
-        category: ProductCategoryEnum,
-
-        brand: z.string({
-            error: (issue) => "Brand must be text"
-        }).trim().optional(),
-
-        isFeatured: stringToBoolean,
-        isHotSale: stringToBoolean,
-        isNewArrival: stringToBoolean,
-        isActive: stringToBoolean,
-
-        variants: z.preprocess((val) => {
-            if (typeof val === 'string') {
-                try { return JSON.parse(val); } catch (e) { return val; }
+    body: z.object(productBodyShape).strict().superRefine((data, ctx) => {
+        const expected = data.category === 'PANTS' ? 'PANTS' : data.category === 'SHOES' ? 'SHOES' : 'CLOTHING';
+        data.variants.forEach((variant, index) => {
+            if (variant.sizeType !== expected) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['variants', index, 'sizeType'],
+                    message: `${data.category} products must use ${expected} sizes`
+                });
             }
-            return val;
-        }, z.array(variantSchema, {
-            error: (issue) => issue.input === undefined ? "Variants are required" : "Variants must be an array"
-        }).min(1, { error: "A product must have at least one variant" }))
+        });
     })
 });
 
 const updateProductSchema = z.object({
-    body: createProductSchema.shape.body.partial()
+    body: z.object(productBodyShape).partial().extend({
+        deleteImages: formDataArray(cloudinaryImageUrl, 'deleteImages', { max: 6 }).optional()
+    }).strict().superRefine((body, ctx) => {
+        if (body.category && body.variants) {
+            const expected = body.category === 'PANTS' ? 'PANTS' : body.category === 'SHOES' ? 'SHOES' : 'CLOTHING';
+            body.variants.forEach((variant, index) => {
+                if (variant.sizeType !== expected) {
+                    ctx.addIssue({
+                        code: 'custom',
+                        path: ['variants', index, 'sizeType'],
+                        message: `${body.category} products must use ${expected} sizes`
+                    });
+                }
+            });
+        }
+    })
 });
 
-// --- ANNOUNCEMENT SCHEMA ---
+// --- PARAMS & QUERY SCHEMAS ---
+const productSlugParamsSchema = z.object({
+    params: z.object({
+        slug: requiredString('Product slug')
+            .trim()
+            .toLowerCase()
+            .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { error: 'Product slug must contain only lowercase letters, numbers, and hyphens' })
+    }).strict()
+});
+
+const variantIdParamsSchema = z.object({
+    params: z.object({
+        id: requiredUuid('Variant ID'),
+        slug: optionalString('Product slug')
+            .trim()
+            .toLowerCase()
+            .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { error: 'Product slug must contain only lowercase letters, numbers, and hyphens' })
+            .optional()
+    }).strict()
+});
+
+
+
+// --- ANNOUNCEMENT, REVIEW & AUTH SCHEMAS ---
 const createAnnouncementSchema = z.object({
     body: z.object({
-        title: z.string({
-            error: (issue) => issue.input === undefined ? "Title is required" : "Title must be text"
-        })
+        title: requiredString('Title')
             .trim()
-            .min(3, { error: "Title must be at least 3 characters" }),
-
-        content: z.string({
-            error: (issue) => issue.input === undefined ? "Content is required" : "Content must be text"
-        })
+            .min(3, { error: 'Title must be at least 3 characters' })
+            .max(200, { error: 'Title cannot exceed 200 characters' }),
+        content: requiredString('Content')
             .trim()
-            .min(10, { error: "Announcement content is too short" }),
-
-        isActive: z.boolean({
-            error: (issue) => "isActive must be a boolean"
-        }).optional()
-    })
+            .min(10, { error: 'Content must be at least 10 characters' })
+            .max(10_000, { error: 'Content cannot exceed 10,000 characters' }),
+        isActive: formBoolean('isActive')
+    }).strict()
 });
 
-// --- REVIEW SCHEMA ---
 const createReviewSchema = z.object({
     body: z.object({
-        productId: z.string({
-            error: (issue) => issue.input === undefined ? "Product ID is required" : "Product ID must be text"
-        }).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, { error: "Invalid Product ID format" }),
-
-        rating: z.number({
-            error: (issue) => issue.input === undefined ? "Rating is required" : "Rating must be a number"
-        })
-            .int({ error: "Rating must be a whole number" })
-            .min(1, { error: "Rating must be at least 1" })
-            .max(5, { error: "Rating cannot exceed 5" }),
-
-        comment: z.string({
-            error: (issue) => "Comment must be text"
-        })
+        productId: requiredUuid('Product ID'),
+        rating: z.preprocess(
+            emptyToUndefined,
+            z.coerce.number({
+                error: (issue) => issue.input === undefined ? 'Rating is required' : 'Rating must be a number'
+            })
+                .int({ error: 'Rating must be a whole number' })
+                .min(1, { error: 'Rating must be at least 1' })
+                .max(5, { error: 'Rating cannot exceed 5' })
+        ),
+        comment: optionalString('Comment')
             .trim()
-            .max(500, { error: "Comment cannot exceed 500 characters" })
+            .max(500, { error: 'Comment cannot exceed 500 characters' })
             .optional()
-    })
+    }).strict()
 });
 
-// --- AUTH SCHEMA ---
 const registerSchema = z.object({
     body: z.object({
-        username: z.string({
-            error: (issue) => issue.input === undefined ? "Username is required" : "Username must be text",
-        })
-            .min(3, { error: "Username must be at least 3 characters" })
-            .max(20, { error: "Username must be less than 20 characters" })
-            .regex(/^[a-zA-Z0-9_]+$/, { error: "Username can only contain letters, numbers, and underscores" }),
-
+        username: requiredString('Username')
+            .trim()
+            .min(3, { error: 'Username must be at least 3 characters' })
+            .max(20, { error: 'Username cannot exceed 20 characters' })
+            .regex(/^[a-zA-Z0-9_]+$/, { error: 'Username can only contain letters, numbers, and underscores' }),
         email: z.email({
-            error: (issue) => issue.input === undefined ? "Email is required" : "Invalid email address format",
-        }),
-
-        password: z.string({
-            error: (issue) => issue.input === undefined ? "Password is required" : "Password must be text",
+            error: (issue) => issue.input === undefined ? 'Email is required' : 'Please enter a valid email address'
         })
-            .min(4, { error: "Password must be at least 4 characters" })
-    })
+            .trim()
+            .toLowerCase()
+            .max(320, { error: 'Email cannot exceed 320 characters' }),
+        password: requiredString('Password')
+            .min(4, { error: 'Password must be at least 4 characters' })
+            .max(128, { error: 'Password cannot exceed 128 characters' })
+    }).strict()
 });
 
-export { registerSchema, createAnnouncementSchema, createReviewSchema, createProductSchema, updateProductSchema }
+const loginSchema = z.object({
+    body: z.object({
+        userNameOREmail: requiredString('Username or email')
+            .trim()
+            .min(1, { error: 'Username or email cannot be empty' })
+            .max(320, { error: 'Username or email cannot exceed 320 characters' }),
+        password: requiredString('Password')
+            .min(1, { error: 'Password cannot be empty' })
+            .max(128, { error: 'Password cannot exceed 128 characters' })
+    }).strict()
+});
+
+export {
+    registerSchema,
+    loginSchema,
+    createAnnouncementSchema,
+    createReviewSchema,
+    createProductSchema,
+    updateProductSchema,
+    productSlugParamsSchema,
+    variantIdParamsSchema
+};
