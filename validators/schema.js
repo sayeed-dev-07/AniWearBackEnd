@@ -362,6 +362,72 @@ const syncWishlistSchema = z.object({
 });
 
 
+// order schemas 
+
+const ORDER_STATUSES = ['PENDING', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
+
+const OrderStatusEnum = z.enum(ORDER_STATUSES, {
+    error: (issue) => issue.input === undefined
+        ? 'Order status is required'
+        : `Order status must be one of: ${ORDER_STATUSES.join(', ')}`
+});
+
+const orderItemInputSchema = z.object({
+    productVariantId: requiredUuid('Product Variant ID'),
+    quantity: z.preprocess(
+        emptyToUndefined,
+        z.coerce.number({
+            error: (issue) => issue.input === undefined ? 'Quantity is required' : 'Quantity must be a number'
+        })
+            .int({ error: 'Quantity must be a whole number' })
+            .min(1, { error: 'Quantity must be at least 1' })
+            .max(100, { error: 'Quantity cannot exceed 100 per item' })
+    )
+}).strict();
+
+const createOrderSchema = z.object({
+    body: z.object({
+        shippingAddress: requiredString('Shipping address')
+            .trim()
+            .min(10, { error: 'Shipping address must be at least 10 characters' })
+            .max(500, { error: 'Shipping address cannot exceed 500 characters' }),
+        guestName: optionalString('Guest name')
+            .trim()
+            .min(2, { error: 'Guest name must be at least 2 characters' })
+            .max(100, { error: 'Guest name cannot exceed 100 characters' })
+            .optional(),
+        guestEmail: z.email({ error: 'Please enter a valid guest email address' })
+            .trim()
+            .toLowerCase()
+            .max(320, { error: 'Guest email cannot exceed 320 characters' })
+            .optional(),
+        guestPhone: optionalString('Guest phone')
+            .trim()
+            .min(7, { error: 'Guest phone number must be at least 7 characters' })
+            .max(20, { error: 'Guest phone number cannot exceed 20 characters' })
+            .regex(/^[+\d\s()-]+$/, { error: 'Guest phone number contains invalid characters' })
+            .optional(),
+        items: z.array(orderItemInputSchema, {
+            error: (issue) => issue.input === undefined ? 'Order items are required' : 'Order items must be an array'
+        })
+            .min(1, { error: 'An order must contain at least one item' })
+            .max(50, { error: 'An order cannot contain more than 50 line items' })
+    }).strict()
+});
+
+const orderIdParamsSchema = z.object({
+    params: z.object({
+        id: requiredUuid('Order ID')
+    }).strict()
+});
+
+const updateOrderStatusSchema = z.object({
+    body: z.object({
+        status: OrderStatusEnum
+    }).strict()
+});
+
+
 export {
     registerSchema,
     loginSchema,
@@ -375,5 +441,8 @@ export {
     updateAnnouncementSchema,
     wishlistProductIdBodySchema,
     wishlistProductIdParamsSchema,
-    syncWishlistSchema
+    syncWishlistSchema,
+    createOrderSchema,
+    orderIdParamsSchema,
+    updateOrderStatusSchema
 };

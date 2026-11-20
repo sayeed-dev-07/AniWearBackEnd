@@ -9,12 +9,16 @@ import { ProductRoutes } from './routes/products.routes.js';
 import './config/cron.js'
 import { AnnouncementRoutes } from './routes/announcement.routes.js';
 import { WishlistRoutes } from './routes/wishlist.routes.js';
+import { OrderRoutes } from './routes/order.routes.js';
 
 const server = express()
 
 server.use(cors({
-    credentials: true,
+    origin: process.env.CLIENT_URL || 'http://localhost:3000',
+    credentials: true
 }));
+
+
 server.use(cookieParser());
 server.use(express.json());
 server.use(passport.initialize());
@@ -26,6 +30,7 @@ server.get('/', (req, res) => {
 })
 server.use('/auth', authRouter)
 server.use('/api/products', ProductRoutes)
+server.use('/api/orders', OrderRoutes)
 server.use('/api/wishlist', WishlistRoutes)
 server.use('/api/announcements', AnnouncementRoutes)
 server.get('/getme', verifyAuth, verifyAdmin, (req, res) => {
@@ -36,9 +41,12 @@ server.get('/getme', verifyAuth, verifyAdmin, (req, res) => {
     })
 })
 
-server.get('/{*splash}', (req, res) => {
-    return res.json({ message: 'this routes doesnot exists' })
-})
+server.use((req, res) => {
+    return res.status(404).json({
+        success: false,
+        message: 'This route does not exist'
+    });
+});
 
 server.use((err, req, res, next) => {
     console.error(err.stack);
