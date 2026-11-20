@@ -255,6 +255,35 @@ const createAnnouncementSchema = z.object({
         isActive: formBoolean('isActive')
     }).strict()
 });
+const announcementIdParamsSchema = z.object({
+    params: z.object({
+        id: requiredUuid('Announcement ID')
+    }).strict()
+});
+
+const updateAnnouncementSchema = z.object({
+    body: z.object({
+        title: optionalString('Title')
+            .trim()
+            .min(3, { error: 'Title must be at least 3 characters' })
+            .max(200, { error: 'Title cannot exceed 200 characters' })
+            .optional(),
+        content: optionalString('Content')
+            .trim()
+            .min(10, { error: 'Content must be at least 10 characters' })
+            .max(10_000, { error: 'Content cannot exceed 10,000 characters' })
+            .optional(),
+        isActive: formBoolean('isActive')
+    }).strict().superRefine((body, ctx) => {
+        if (Object.keys(body).length === 0) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'Provide at least one field (title, content, or isActive) to update'
+            });
+        }
+    })
+});
+
 
 const createReviewSchema = z.object({
     body: z.object({
@@ -314,5 +343,7 @@ export {
     createProductSchema,
     updateProductSchema,
     productSlugParamsSchema,
-    variantIdParamsSchema
+    variantIdParamsSchema,
+    announcementIdParamsSchema,
+    updateAnnouncementSchema
 };

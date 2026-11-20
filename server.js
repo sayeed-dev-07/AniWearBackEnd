@@ -7,6 +7,7 @@ import { verifyAdmin, verifyAuth } from './middlewares/auth.js';
 import passport from 'passport';
 import { ProductRoutes } from './routes/products.routes.js';
 import './config/cron.js'
+import { AnnouncementRoutes } from './routes/announcement.routes.js';
 
 const server = express()
 
@@ -24,6 +25,7 @@ server.get('/', (req, res) => {
 })
 server.use('/auth', authRouter)
 server.use('/api/products', ProductRoutes)
+server.use('/api/announcements', AnnouncementRoutes)
 server.get('/getme', verifyAuth, verifyAdmin, (req, res) => {
 
     res.json({
