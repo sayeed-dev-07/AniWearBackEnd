@@ -335,6 +335,33 @@ const loginSchema = z.object({
     }).strict()
 });
 
+
+
+// whish list schema 
+
+const wishlistProductIdBodySchema = z.object({
+    body: z.object({
+        productId: requiredUuid('Product ID')
+    }).strict()
+});
+
+const wishlistProductIdParamsSchema = z.object({
+    params: z.object({
+        productId: requiredUuid('Product ID')
+    }).strict()
+});
+
+const syncWishlistSchema = z.object({
+    body: z.object({
+        productIds: z.array(requiredUuid('Product ID'), {
+            error: (issue) => issue.input === undefined
+                ? 'productIds is required'
+                : 'productIds must be an array of valid UUIDs'
+        }).max(100, { error: 'You can sync at most 100 wishlist items at once' })
+    }).strict()
+});
+
+
 export {
     registerSchema,
     loginSchema,
@@ -345,5 +372,8 @@ export {
     productSlugParamsSchema,
     variantIdParamsSchema,
     announcementIdParamsSchema,
-    updateAnnouncementSchema
+    updateAnnouncementSchema,
+    wishlistProductIdBodySchema,
+    wishlistProductIdParamsSchema,
+    syncWishlistSchema
 };

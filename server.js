@@ -8,6 +8,7 @@ import passport from 'passport';
 import { ProductRoutes } from './routes/products.routes.js';
 import './config/cron.js'
 import { AnnouncementRoutes } from './routes/announcement.routes.js';
+import { WishlistRoutes } from './routes/wishlist.routes.js';
 
 const server = express()
 
@@ -25,6 +26,7 @@ server.get('/', (req, res) => {
 })
 server.use('/auth', authRouter)
 server.use('/api/products', ProductRoutes)
+server.use('/api/wishlist', WishlistRoutes)
 server.use('/api/announcements', AnnouncementRoutes)
 server.get('/getme', verifyAuth, verifyAdmin, (req, res) => {
 
