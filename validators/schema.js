@@ -285,24 +285,7 @@ const updateAnnouncementSchema = z.object({
 });
 
 
-const createReviewSchema = z.object({
-    body: z.object({
-        productId: requiredUuid('Product ID'),
-        rating: z.preprocess(
-            emptyToUndefined,
-            z.coerce.number({
-                error: (issue) => issue.input === undefined ? 'Rating is required' : 'Rating must be a number'
-            })
-                .int({ error: 'Rating must be a whole number' })
-                .min(1, { error: 'Rating must be at least 1' })
-                .max(5, { error: 'Rating cannot exceed 5' })
-        ),
-        comment: optionalString('Comment')
-            .trim()
-            .max(500, { error: 'Comment cannot exceed 500 characters' })
-            .optional()
-    }).strict()
-});
+
 
 const registerSchema = z.object({
     body: z.object({
@@ -427,12 +410,57 @@ const updateOrderStatusSchema = z.object({
     }).strict()
 });
 
+// review schema 
+
+const reviewRatingField = z.preprocess(
+    emptyToUndefined,
+    z.coerce.number({
+        error: (issue) => issue.input === undefined ? 'Rating is required' : 'Rating must be a number'
+    })
+        .int({ error: 'Rating must be a whole number' })
+        .min(1, { error: 'Rating must be at least 1' })
+        .max(5, { error: 'Rating cannot exceed 5' })
+);
+
+const createReviewSchema = z.object({
+    body: z.object({
+        productId: requiredUuid('Product ID'),
+        rating: reviewRatingField,
+        comment: optionalString('Comment')
+            .trim()
+            .max(2000, { error: 'Comment cannot exceed 2000 characters' })
+            .optional()
+    }).strict()
+});
+
+const reviewIdParamsSchema = z.object({
+    params: z.object({
+        id: requiredUuid('Review ID')
+    }).strict()
+});
+
+const updateReviewSchema = z.object({
+    body: z.object({
+        rating: reviewRatingField.optional(),
+        comment: optionalString('Comment')
+            .trim()
+            .max(2000, { error: 'Comment cannot exceed 2000 characters' })
+            .optional()
+    }).strict().superRefine((body, ctx) => {
+        if (body.rating === undefined && body.comment === undefined) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'Provide at least one field (rating or comment) to update'
+            });
+        }
+    })
+});
+
 
 export {
     registerSchema,
     loginSchema,
     createAnnouncementSchema,
-    createReviewSchema,
     createProductSchema,
     updateProductSchema,
     productSlugParamsSchema,
@@ -444,5 +472,8 @@ export {
     syncWishlistSchema,
     createOrderSchema,
     orderIdParamsSchema,
-    updateOrderStatusSchema
+    updateOrderStatusSchema,
+    createReviewSchema,
+    reviewIdParamsSchema,
+    updateReviewSchema
 };

@@ -3,13 +3,14 @@ import express from 'express';
 import cors from 'cors'
 import { authRouter } from './routes/auth.routes.js';
 import cookieParser from 'cookie-parser';
-import { verifyAdmin, verifyAuth } from './middlewares/auth.js';
+import { verifyAuth } from './middlewares/auth.js';
 import passport from 'passport';
 import { ProductRoutes } from './routes/products.routes.js';
 import './config/cron.js'
 import { AnnouncementRoutes } from './routes/announcement.routes.js';
 import { WishlistRoutes } from './routes/wishlist.routes.js';
 import { OrderRoutes } from './routes/order.routes.js';
+import { ReviewRoutes } from './routes/review.routes.js';
 
 const server = express()
 
@@ -30,6 +31,7 @@ server.get('/', (req, res) => {
 })
 server.use('/auth', authRouter)
 server.use('/api/products', ProductRoutes)
+server.use('/api/reviews', ReviewRoutes);
 server.use('/api/orders', OrderRoutes)
 server.use('/api/wishlist', WishlistRoutes)
 server.use('/api/announcements', AnnouncementRoutes)
