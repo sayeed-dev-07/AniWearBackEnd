@@ -57,7 +57,11 @@ server.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000
 
-server.listen(PORT, () => {
-    console.log(`Server Running on Port ${PORT}`);
-    console.log(`Background cron jobs initialized.`);
-})
+if (!process.env.VERCEL) {
+    server.listen(PORT, () => {
+        console.log(`Server Running on Port ${PORT}`);
+        console.log(`Background cron jobs initialized.`);
+    });
+}
+
+export default server;
