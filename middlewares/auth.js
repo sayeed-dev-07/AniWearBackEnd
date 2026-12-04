@@ -67,25 +67,15 @@ const optionalAuth = async (req, res, next) => {
                 id: true,
                 email: true,
                 username: true,
-                role: true
-            }
+                role: true,
+            },
         });
 
-        if (!user) {
-            return res.status(401).json({
-                success: false,
-                message: 'User no longer exists. Please log in again.'
-            });
-        }
-
-        req.user = user;
+        req.user = user ?? null;
         return next();
-    } catch (err) {
-        if (err.name === 'TokenExpiredError') {
-            return res.status(401).json({ success: false, message: 'Token has expired' });
-        }
-        return res.status(403).json({ success: false, message: 'Invalid token' });
+    } catch {
+        req.user = null;
+        return next();
     }
 };
-
 export { verifyAuth, verifyAdmin, optionalAuth }
