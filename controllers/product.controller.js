@@ -152,7 +152,7 @@ const getProductDetails = async (req, res, next) => {
                     orderBy: { createdAt: 'desc' },
                     include: {
                         user: {
-                            select: { id: true, username: true }
+                            select: { id: true, username: true, displayName: true, avatarUrl: true }
                         }
                     }
                 }
