@@ -3,6 +3,15 @@ import jwt from 'jsonwebtoken';
 import { jwtSecret } from '../config/config.js';
 import { prisma } from '../lib/prisma.js';
 
+const USER_SELECT = {
+    id: true,
+    email: true,
+    username: true,
+    displayName: true,
+    avatarUrl: true,
+    role: true,
+};
+
 const verifyAuth = async (req, res, next) => {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -18,12 +27,7 @@ const verifyAuth = async (req, res, next) => {
             where: {
                 id: userId,
             },
-            select: {
-                id: true,
-                email: true,
-                username: true,
-                role: true
-            },
+            select: USER_SELECT,
         });
 
         if (!user) {
@@ -63,12 +67,7 @@ const optionalAuth = async (req, res, next) => {
         const { userId } = jwt.verify(token, jwtSecret);
         const user = await prisma.user.findUnique({
             where: { id: userId },
-            select: {
-                id: true,
-                email: true,
-                username: true,
-                role: true,
-            },
+            select: USER_SELECT,
         });
 
         req.user = user ?? null;
@@ -78,4 +77,5 @@ const optionalAuth = async (req, res, next) => {
         return next();
     }
 };
-export { verifyAuth, verifyAdmin, optionalAuth }
+
+export { verifyAuth, verifyAdmin, optionalAuth };

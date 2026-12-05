@@ -83,6 +83,8 @@ const login = async (req, res, next) => {
                 id: user.id,
                 email: user.email,
                 username: user.username,
+                displayName: user.displayName,
+                avatarUrl: user.avatarUrl,
                 role: user.role,
             },
         });
@@ -119,6 +121,8 @@ const register = async (req, res, next) => {
             select: {
                 id: true,
                 username: true,
+                displayName: true,
+                avatarUrl: true,
                 email: true,
                 role: true,
             },
