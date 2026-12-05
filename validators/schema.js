@@ -74,16 +74,9 @@ const formDataArray = (itemSchema, label, { max } = {}) => z.preprocess((value) 
         .max(max, { error: `${label} can contain at most ${max} items` })
 );
 
-const cloudinaryImageUrl = z.string({ error: () => 'Image URL must be text' })
-    .url({ error: 'Each image must be a valid URL' })
-    .refine((value) => {
-        try {
-            const url = new URL(value);
-            return url.protocol === 'https:' && url.hostname === 'res.cloudinary.com' && url.pathname.includes('/image/upload/');
-        } catch {
-            return false;
-        }
-    }, { error: 'Image URL must be a valid HTTPS Cloudinary upload URL' });
+const deleteImageUrl = z.string({ error: () => 'Image URL must be text' })
+    .trim()
+    .min(1, { error: 'Image URL cannot be empty' });
 
 // --- VARIANTS ---
 const variantSchema = z.object({
@@ -201,7 +194,7 @@ const createProductSchema = z.object({
 
 const updateProductSchema = z.object({
     body: z.object(productBodyShape).partial().extend({
-        deleteImages: formDataArray(cloudinaryImageUrl, 'deleteImages', { max: 6 }).optional()
+        deleteImages: formDataArray(deleteImageUrl, 'deleteImages', { max: 6 }).optional()
     }).strict().superRefine((body, ctx) => {
         if (body.category && body.variants) {
             const expected = body.category === 'PANTS' ? 'PANTS' : body.category === 'SHOES' ? 'SHOES' : 'CLOTHING';
