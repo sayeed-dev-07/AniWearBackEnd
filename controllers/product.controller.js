@@ -1,6 +1,5 @@
 import { prisma } from "../lib/prisma.js";
 
-
 const VALID_CATEGORIES = new Set([
     'DRESS', 'SHIRT', 'TSHIRT', 'JACKET', 'PANTS', 'SHOES', 'JERSEY'
 ]);
@@ -101,7 +100,7 @@ const getProducts = async (req, res) => {
 
         const safeSortOrder = sortOrder === 'asc' ? 'asc' : 'desc';
 
-        const [products, totalProducts] = await Promise.all([
+        const [rawProducts, totalProducts] = await Promise.all([
             prisma.product.findMany({
                 where: whereClause,
                 skip,
@@ -109,10 +108,28 @@ const getProducts = async (req, res) => {
                 orderBy: [
                     { [safeSortBy]: safeSortOrder },
                     { id: 'desc' }
-                ]
+                ],
+                include: {
+                    variants: {
+                        where: { color: { not: null } },
+                        select: { color: true },
+                        distinct: ['color']
+                    }
+                }
             }),
             prisma.product.count({ where: whereClause })
         ]);
+
+        const products = rawProducts.map(({ variants, ...product }) => ({
+            ...product,
+            colors: Array.from(
+                new Set(
+                    variants
+                        .map((v) => v.color?.trim().toLowerCase())
+                        .filter(Boolean)
+                )
+            )
+        }));
 
         const totalPages = Math.ceil(totalProducts / limitNumber);
 
@@ -175,4 +192,4 @@ const getProductDetails = async (req, res, next) => {
     }
 };
 
-export { getProducts, getProductDetails }
+export { getProducts, getProductDetails };
