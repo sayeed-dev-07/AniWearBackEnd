@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
     createOrder,
+    trackGuestOrder,
     getMyOrders,
     getOrderById,
     cancelMyOrder,
@@ -11,6 +12,7 @@ import { verifyAuth, verifyAdmin, optionalAuth } from '../middlewares/auth.js';
 import { validateRequest } from '../middlewares/validations.js';
 import {
     createOrderSchema,
+    trackOrderSchema,
     orderIdParamsSchema,
     updateOrderStatusSchema
 } from '../validators/schema.js';
@@ -22,6 +24,9 @@ OrderRoutes.get('/all', verifyAuth, verifyAdmin, getAllOrders);
 
 // Guest OR Logged-in user can place an order
 OrderRoutes.post('/', optionalAuth, validateRequest(createOrderSchema), createOrder);
+
+// Public guest order tracking (must be declared BEFORE /orders/:id)
+OrderRoutes.post('/track', validateRequest(trackOrderSchema), trackGuestOrder);
 
 // Logged-in user routes
 OrderRoutes.get('/', verifyAuth, getMyOrders);

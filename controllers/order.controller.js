@@ -143,6 +143,37 @@ export const createOrder = async (req, res, next) => {
     }
 };
 
+// Guest: Track a guest order by orderId + matching guestEmail
+export const trackGuestOrder = async (req, res, next) => {
+    try {
+        const { orderId, guestEmail } = req.body;
+
+        const order = await prisma.order.findUnique({
+            where: { id: orderId },
+            include: orderInclude
+        });
+
+        if (
+            !order ||
+            order.userId !== null ||
+            !order.guestEmail ||
+            order.guestEmail.toLowerCase() !== guestEmail
+        ) {
+            return res.status(404).json({
+                success: false,
+                message: 'Order not found'
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: order
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 // User: Get logged-in user's order history (paginated)
 export const getMyOrders = async (req, res, next) => {
     try {

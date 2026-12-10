@@ -403,6 +403,20 @@ const updateOrderStatusSchema = z.object({
     }).strict()
 });
 
+const trackOrderSchema = z.object({
+    body: z.object({
+        orderId: requiredUuid('Order ID'),
+        guestEmail: z.email({
+            error: (issue) => issue.input === undefined
+                ? 'Guest email is required'
+                : 'Please enter a valid guest email address'
+        })
+            .trim()
+            .toLowerCase()
+            .max(320, { error: 'Guest email cannot exceed 320 characters' })
+    }).strict()
+});
+
 // review schema 
 
 const reviewRatingField = z.preprocess(
@@ -466,6 +480,7 @@ export {
     createOrderSchema,
     orderIdParamsSchema,
     updateOrderStatusSchema,
+    trackOrderSchema,
     createReviewSchema,
     reviewIdParamsSchema,
     updateReviewSchema
